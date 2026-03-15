@@ -1,58 +1,35 @@
 /**
- * script.js — AromaTwin v2.1 Frontend State Machine
- * ===================================================
+ * script.js — AromaTwin v2.2 Frontend
+ * =====================================
+ * NEW IN v2.2
+ *  • Note Preference Bar Graph  — built from real perfume notes as user rates cards
+ *  • Ingredient Intersection Bubble Chart — top-4 notes with matching recs inside
+ *  • Customer Mood Emoji — 😢 / 😐 / 😍 in masthead, driven by avg rating
+ *  • Card ratings are now sliders (1–10) instead of typed number inputs
  *
- * BUG FIXES IN THIS VERSION
- * ─────────────────────────────────────────────────────────────────────────────
- * FIX 1 — 422 on /refine (round_number mismatch)
- *   BEFORE:
- *     renderRefinementActions called: submitRefinement(roundNum + 1)
- *     submitRefinement(nextRound) sent: round_number: nextRound - 1
- *     When roundNum=0 → nextRound=1 → round_number=0 → Pydantic ge=1 → 422
- *
- *   AFTER:
- *     renderRefinementActions calls: submitRefinement(roundNum)   ← current round
- *     submitRefinement(currentRound) sends: round_number: currentRound
- *     When roundNum=0 → round_number=0 → Pydantic ge=0 → 200 OK ✓
- *
- * FIX 2 — Infinite refinement (no round cap)
- *   • Removed MAX_ROUNDS constant.
- *   • renderRefinementActions always renders the "Refine Further" button.
- *   • Round dots are decorative (cycle 1→2→3→1…) — no cap visually implied.
- *   • has_more_rounds from API is ignored for button visibility (always shown).
- *
- * FIX 3 — Revisit state supports refinement
- *   • handleRecommendResponse REVISIT branch now passes showRatingInput=true.
- *   • revisitActions gets the same refine button as refineActions.
- *   • After first "Refine Further" from Revisit the state transitions to
- *     REFINEMENT so both paths share the same infinite loop UI.
- * ─────────────────────────────────────────────────────────────────────────────
- *
- * STATE MACHINE
- * ─────────────────────────────────────────────────────────────────────────────
- *  LOGIN  →(new)→  CALIBRATION  ─→  REFINEMENT  ─→  CHECKOUT
- *         →(ret)→  REVISIT      ─→  REFINEMENT  ─/
- *
- *  Any active state: RESET button → CALIBRATION
- * ─────────────────────────────────────────────────────────────────────────────
+ * EXISTING FIXES (v2.1)
+ *  • round_number 0-based, ge=0, no cap
+ *  • Infinite refinement loop
+ *  • Revisit supports refinement
  */
 
 "use strict";
 
 // ── Configuration ─────────────────────────────────────────────────────────────
-const API = "https://aromatwin-backend.onrender.com";
-// MAX_ROUNDS removed — infinite refinement
+const API = "http://localhost:8000";
 
 // ── Application State ─────────────────────────────────────────────────────────
 const S = {
-  phone:           null,   // string
+  phone:           null,
   visitCount:      0,
   currentState:    "LOGIN",
-  currentRound:    0,      // the last round_number returned by the API
-  anchors:         [],     // AnchorPerfume[] from GET /anchors
-  currentRecs:     [],     // PerfumeCard[] currently on screen
-  selectedPerfume: null,   // { name, brand } for purchase
-  radarChart:      null,   // Chart.js instance
+  currentRound:    0,
+  anchors:         [],
+  currentRecs:     [],
+  selectedPerfume: null,
+  radarChart:      null,
+  nodePreferences: {},   // note -> accumulated weighted score from ratings
+  moodRatings:     [],   // every individual rating submitted this session
 };
 
 const STATE_META = {
@@ -104,17 +81,14 @@ async function loadAnchors() {
 function gotoState(newState) {
   S.currentState = newState;
 
-  // Hide all, show target
   document.querySelectorAll(".state").forEach(el => el.classList.remove("active"));
   const target = document.getElementById(`state-${newState.toLowerCase()}`);
   if (target) target.classList.add("active");
 
-  // Pane header
   const meta = STATE_META[newState] || {};
   document.getElementById("paneTag").textContent  = meta.tag   || "";
   document.getElementById("paneTitle").innerHTML  = meta.title || "";
 
-  // Breadcrumb
   const order   = { LOGIN:0, CALIBRATION:1, REFINEMENT:2, REVISIT:2, CHECKOUT:3 };
   const current = order[newState] ?? 0;
   ["step-login","step-calib","step-refine","step-checkout"].forEach((id, i) => {
@@ -125,13 +99,9 @@ function gotoState(newState) {
     else if (i <  current)  el.classList.add("done");
   });
 
-  // Reset button visibility
   const showReset = ["REFINEMENT", "REVISIT"].includes(newState);
   document.getElementById("resetBtn").style.display = showReset ? "block" : "none";
-
-  // CRM state label
   document.getElementById("crm-state").textContent = newState;
-
   log(`→ State: ${newState}`, "gold");
 }
 
@@ -153,6 +123,16 @@ window.submitLogin = async function () {
 
     S.phone      = data.phone_number;
     S.visitCount = data.visit_count;
+
+    // Always reset in-memory first, then restore from DB for this phone
+    S.nodePreferences = {};
+    S.moodRatings     = [];
+    updateNoteGraph();
+    renderBubbleChart();
+    updateMoodEmoji();
+
+    // Load any persisted note preferences for this phone number
+    await loadNotesFromDB(phone);
 
     document.getElementById("sessionLabel").textContent = `···${phone.slice(-4)}`;
     updateCRM({ phone, visit: data.visit_count });
@@ -239,7 +219,29 @@ window.submitCalibration = async function () {
 
     log("MAUT vector computed. Stage 1 cosine scan complete.", "gold");
 
-    // Calibration returns round_number=0 — route to REFINEMENT
+    // Feed anchor notes into the note preference graph, weighted by the rating given
+    ratings.forEach(({ perfume_key, rating }) => {
+      const anchor = S.anchors.find(a => a.key === perfume_key);
+      if (!anchor) return;
+      anchor.top_notes.split(",").forEach(n => {
+        const note = n.trim(); if (!note) return;
+        S.nodePreferences[note] = (S.nodePreferences[note] || 0) + rating * 1.0;
+      });
+      anchor.heart_notes.split(",").forEach(n => {
+        const note = n.trim(); if (!note) return;
+        S.nodePreferences[note] = (S.nodePreferences[note] || 0) + rating * 1.5;
+      });
+      anchor.base_notes.split(",").forEach(n => {
+        const note = n.trim(); if (!note) return;
+        S.nodePreferences[note] = (S.nodePreferences[note] || 0) + rating * 1.5;
+      });
+      S.moodRatings.push(rating);
+    });
+    updateNoteGraph();
+    renderBubbleChart();
+    updateMoodEmoji();
+    await saveNotesToDB();
+
     handleRecommendResponse(data, "REFINEMENT");
   } catch (e) {
     log(`Calibration error: ${e.message}`, "err");
@@ -255,11 +257,8 @@ window.submitCalibration = async function () {
 // ══════════════════════════════════════════════════════════════════════════════
 
 /**
- * Renders the 3 recommendation cards into the given container.
- *
- * containerID     : "recList" (REFINEMENT) or "revisitList" (REVISIT)
- * showRatingInput : always true now — both states need rating inputs for
- *                   the infinite refinement loop to function.
+ * Renders recommendation cards with SLIDER rating inputs.
+ * The slider starts "untouched" and only contributes to ratings once moved.
  */
 function renderRecCards(recs, containerID, showRatingInput = true) {
   const container = document.getElementById(containerID);
@@ -287,13 +286,15 @@ function renderRecCards(recs, containerID, showRatingInput = true) {
     const affinity  = Math.round(p.cosine_score  * 100);
     const noteMatch = Math.round(p.jaccard_score * 100);
 
-    // Rating input is always rendered so submitRefinement can collect ratings
-    // from either the recList (REFINEMENT) or revisitList (REVISIT) container.
+    // SLIDER replaces number input — greyed until touched
     const ratingHTML = `
-      <div class="card-rating-wrap">
-        <input type="number" class="crating-input"
-               id="crate-${i}" min="1" max="10" placeholder="—"
-               title="Rate this fragrance 1-10"/>
+      <div class="crating-slider-wrap">
+        <input type="range" class="crating-slider untouched"
+               id="crate-${i}" min="1" max="10" step="0.5" value="5"
+               data-touched="false"
+               oninput="updateRecSlider(this, ${i})"
+               style="--pct:44%;"/>
+        <span class="crating-num" id="crateNum-${i}">—</span>
         <span class="crating-label">/ 10</span>
       </div>`;
 
@@ -337,33 +338,34 @@ function renderRecCards(recs, containerID, showRatingInput = true) {
           Purchase
         </button>
       </div>
-
     `;
-
     container.appendChild(card);
   });
 }
 
 /**
- * Renders the "Refine Further" button and updates round indicators.
- *
- * FIX: The button now calls submitRefinement(roundNum) — passing the CURRENT
- * round number directly, NOT roundNum + 1.
- *
- * This means submitRefinement receives currentRound and sends:
- *   round_number: currentRound   (0 on first call → passes ge=0 ✓)
- *
- * Round dots cycle decoratively (1→2→3→1…) — no upper limit implied.
- *
- * actionsContainerID: "refineActions" for REFINEMENT, "revisitActions" for REVISIT.
- * targetState: which state to navigate to after the refine response returns.
+ * Called when a rec-card slider moves.
+ * Marks it touched and updates the live number display.
  */
+window.updateRecSlider = function (el, idx) {
+  const val = parseFloat(el.value);
+  const pct = ((val - 1) / 9) * 100;
+  el.style.setProperty("--pct", `${pct}%`);
+  el.dataset.touched = "true";
+  el.classList.remove("untouched");
+
+  const numEl = document.getElementById(`crateNum-${idx}`);
+  if (numEl) {
+    numEl.textContent = Number.isInteger(val) ? val : val.toFixed(1);
+    numEl.classList.add("touched");
+  }
+};
+
 function renderRefinementActions(roundNum, actionsContainerID, targetState = "REFINEMENT") {
   const container = document.getElementById(actionsContainerID);
   if (!container) return;
   container.innerHTML = "";
 
-  // Update round banner (only present in the REFINEMENT state section)
   const roundLabel = document.getElementById("roundLabel");
   if (roundLabel) {
     roundLabel.textContent = roundNum === 0
@@ -371,34 +373,26 @@ function renderRefinementActions(roundNum, actionsContainerID, targetState = "RE
       : `Refinement Round ${roundNum}`;
   }
 
-  // Decorative dots — cycle 1→2→3→1… visually; no cap
   for (let i = 1; i <= 3; i++) {
     const d = document.getElementById(`rdot${i}`);
     if (d) d.classList.toggle("filled", i <= ((roundNum % 3) || 3));
   }
 
-  // "Refine Further" button — ALWAYS shown (infinite loop)
   const refBtn = document.createElement("button");
   refBtn.className  = "btn-primary";
   refBtn.style.flex = "1";
   refBtn.innerHTML  = `<span>◈ &nbsp; Refine Further</span>`;
-
-  /*
-   * FIX: Pass roundNum (current round) directly to submitRefinement.
-   * submitRefinement will send round_number: currentRound to the API.
-   * Previously this was submitRefinement(roundNum + 1) which caused the
-   * off-by-one that resulted in round_number=0 failing ge=1 validation.
-   */
   refBtn.onclick = () => submitRefinement(roundNum, targetState);
   container.appendChild(refBtn);
 
-  // CRM update
   updateCRM({ round: roundNum });
 }
 
 window.selectCard = function (idx, name, brand) {
   document.querySelectorAll(".rec-card").forEach(c => c.classList.remove("selected-card"));
-  document.querySelectorAll(".btn-select").forEach(b => { b.classList.remove("active"); b.textContent = "Select"; });
+  document.querySelectorAll(".btn-select").forEach(b => {
+    b.classList.remove("active"); b.textContent = "Select";
+  });
 
   const card = document.getElementById(`rcard-${idx}`);
   const btn  = document.getElementById(`sel-${idx}`);
@@ -409,23 +403,34 @@ window.selectCard = function (idx, name, brand) {
 };
 
 /**
- * Collects ratings from visible crate-${i} inputs and calls POST /refine.
- *
- * FIX: Parameter renamed from nextRound to currentRound for clarity.
- *      Payload sends round_number: currentRound  (not currentRound - 1).
- *      This aligns with the corrected Pydantic schema (ge=0).
- *
- * @param {number} currentRound  - The round number being completed (0-based).
- * @param {string} responseState - "REFINEMENT" to go to/stay in refinement state.
+ * Collect ONLY touched sliders, build note preferences, update mood,
+ * then POST to /refine.
  */
 window.submitRefinement = async function (currentRound, responseState = "REFINEMENT") {
-  // Collect ratings from any crate-${i} inputs currently in the DOM
   const ratings = [];
   S.currentRecs.forEach((p, i) => {
-    const el  = document.getElementById(`crate-${i}`);
-    const val = el ? parseFloat(el.value) : NaN;
-    if (!isNaN(val) && val >= 1 && val <= 10) {
+    const el      = document.getElementById(`crate-${i}`);
+    const touched = el && el.dataset.touched === "true";
+    const val     = el ? parseFloat(el.value) : NaN;
+    if (touched && !isNaN(val) && val >= 1 && val <= 10) {
       ratings.push({ perfume_name: p.name, rating: val });
+
+      // Feed note preference graph — base/heart weighted 1.5×
+      p.top_notes.split(",").forEach(n => {
+        const note = n.trim(); if (!note) return;
+        S.nodePreferences[note] = (S.nodePreferences[note] || 0) + val * 1.0;
+      });
+      p.heart_notes.split(",").forEach(n => {
+        const note = n.trim(); if (!note) return;
+        S.nodePreferences[note] = (S.nodePreferences[note] || 0) + val * 1.5;
+      });
+      p.base_notes.split(",").forEach(n => {
+        const note = n.trim(); if (!note) return;
+        S.nodePreferences[note] = (S.nodePreferences[note] || 0) + val * 1.5;
+      });
+
+      // Feed mood tracker
+      S.moodRatings.push(val);
     }
   });
 
@@ -434,21 +439,25 @@ window.submitRefinement = async function (currentRound, responseState = "REFINEM
     return;
   }
 
+  // Update analytics panels immediately
+  updateNoteGraph();
+  renderBubbleChart();
+  updateMoodEmoji();
+  await saveNotesToDB();
+
   loading(true, "Applying Rocchio refinement…");
   log(`Completing round ${currentRound} — updating MAUT vector via Rocchio…`, "gold");
 
   try {
     const res = await apiPost("/refine", {
       phone_number: S.phone,
-      round_number: currentRound,   // ← FIX: was (nextRound - 1), now direct
+      round_number: currentRound,
       ratings,
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Refinement failed");
 
     log(`Rocchio done. New round ${data.round_number} recommendations ready.`, "gold");
-
-    // Always route to REFINEMENT regardless of origin (revisit or calibration)
     handleRecommendResponse(data, "REFINEMENT");
   } catch (e) {
     log(`Refinement error: ${e.message}`, "err");
@@ -461,38 +470,29 @@ window.submitRefinement = async function (currentRound, responseState = "REFINEM
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  SHARED — handleRecommendResponse
-//  Called after /calibrate, /refine, and /revisit
 // ══════════════════════════════════════════════════════════════════════════════
 
 function handleRecommendResponse(data, targetState) {
   S.currentRound = data.round_number;
-
-  // Update radar with new MAUT projection
   updateRadar(data.radar_data);
 
-  // Dominant family for CRM panel
   const dominant = Object.entries(data.radar_data)
     .sort((a, b) => b[1] - a[1])[0]?.[0] ?? "—";
   updateCRM({ round: data.round_number, family: dominant });
 
   if (targetState === "REVISIT") {
-    /*
-     * FIX: REVISIT now renders with showRatingInput=true so the user can
-     * rate the wildcard/safe-bet cards and click "Refine Further".
-     * The refine button in revisitActions calls submitRefinement(0, "REFINEMENT")
-     * which completes round 0 and transitions cleanly to the REFINEMENT state.
-     */
     renderRecCards(data.recommendations, "revisitList", true);
     renderRefinementActions(data.round_number, "revisitActions", "REFINEMENT");
     gotoState("REVISIT");
   } else {
-    // REFINEMENT state — standard infinite loop
     renderRecCards(data.recommendations, "recList", true);
     renderRefinementActions(data.round_number, "refineActions", "REFINEMENT");
     gotoState("REFINEMENT");
   }
 
-  // Log each result to terminal
+  // Refresh bubble chart with the newly loaded recs
+  renderBubbleChart();
+
   data.recommendations.forEach(p => {
     const flag = p.is_wildcard ? " [WILDCARD]" : "";
     log(`  #${p.rank} ${p.brand} "${p.name}"${flag} · J:${p.jaccard_score}`, "dim");
@@ -518,7 +518,6 @@ window.triggerCheckout = async function (idx, name, brand) {
     if (!res.ok) throw new Error(data.detail || "Checkout failed");
 
     log(`PURCHASE: ${brand} "${name}" logged for ${S.phone}`, "gold");
-
     document.getElementById("purchaseDetail").innerHTML = `
       <div class="pd-brand">${brand}</div>
       <div class="pd-name">${name}</div>
@@ -533,12 +532,18 @@ window.triggerCheckout = async function (idx, name, brand) {
 };
 
 window.startNewSession = function () {
-  S.phone        = null;
-  S.currentRound = 0;
+  S.phone            = null;
+  S.currentRound     = 0;
+  S.nodePreferences  = {};
+  S.moodRatings      = [];
+
   document.getElementById("phoneInput").value = "";
   document.getElementById("sessionLabel").textContent = "—";
   updateCRM({ phone:"—", visit:"—", round:"—", family:"—" });
   updateRadar(null);
+  updateNoteGraph();
+  renderBubbleChart();
+  updateMoodEmoji();
   gotoState("LOGIN");
   log("Session ended. Ready for new customer.", "gold");
 };
@@ -561,7 +566,6 @@ async function callRevisit(phone, visitCount) {
 
     if (!res.ok) {
       if (res.status === 400) {
-        // No saved passport (e.g. was reset) — send to calibration
         log("No Scent Passport found — redirecting to calibration.", "dim");
         gotoState("CALIBRATION");
         return;
@@ -573,9 +577,6 @@ async function callRevisit(phone, visitCount) {
       `Welcome back for visit #${visitCount} — your Scent Passport has been restored.`;
 
     log("Passport loaded. Generating 2 safe bets + 1 wildcard…", "gold");
-
-    // Route through REVISIT state so the welcome banner shows first.
-    // The refine button in revisitActions will transition to REFINEMENT on use.
     handleRecommendResponse(data, "REVISIT");
   } catch (e) {
     log(`Revisit error: ${e.message}`, "err");
@@ -602,8 +603,13 @@ window.triggerReset = async function () {
     if (!res.ok) throw new Error(data.detail || "Reset failed");
 
     log("Scent Passport cleared. Returning to calibration.", "gold");
-    S.currentRound = 0;
+    S.currentRound    = 0;
+    S.nodePreferences = {};
+    S.moodRatings     = [];
     updateRadar(null);
+    updateNoteGraph();
+    renderBubbleChart();
+    updateMoodEmoji();
     gotoState("CALIBRATION");
   } catch (e) {
     log(`Reset error: ${e.message}`, "err");
@@ -612,6 +618,149 @@ window.triggerReset = async function () {
     loading(false);
   }
 };
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  NOTE PREFERENCE BAR GRAPH
+// ══════════════════════════════════════════════════════════════════════════════
+
+function updateNoteGraph() {
+  const container = document.getElementById("noteGraph");
+  if (!container) return;
+
+  const sorted = Object.entries(S.nodePreferences)
+    .sort((a, b) => b[1] - a[1]);
+
+  if (sorted.length === 0) {
+    container.innerHTML = `<div class="note-graph-empty">Rate fragrances to build profile…</div>`;
+    return;
+  }
+
+  const maxScore = sorted[0][1];
+  container.innerHTML = sorted.map(([note, score]) => {
+    const pct = Math.round((score / maxScore) * 100);
+    return `
+      <div class="ng-row">
+        <div class="ng-label">${note}</div>
+        <div class="ng-track"><div class="ng-fill" style="width:${pct}%"></div></div>
+        <div class="ng-score">${Math.round(score)}</div>
+      </div>`;
+  }).join("");
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  INGREDIENT INTERSECTION BUBBLE CHART
+// ══════════════════════════════════════════════════════════════════════════════
+
+function renderBubbleChart() {
+  const stage = document.getElementById("bubbleChart");
+  if (!stage) return;
+
+  const sorted = Object.entries(S.nodePreferences)
+    .sort((a, b) => b[1] - a[1]);
+
+  if (sorted.length === 0 || S.currentRecs.length === 0) {
+    stage.innerHTML = `<div class="bubble-empty">Rate fragrances to generate cluster…</div>`;
+    return;
+  }
+
+  // ── Standalone grid — each bubble in its own cell, no forced overlap ──────
+  const COLS     = 3;
+  const MIN_SIZE = 60;
+  const MAX_SIZE = 100;
+  const CELL_W   = 120;   // cell wider than MAX_SIZE → bubbles never touch
+  const CELL_H   = 115;
+  const PADDING  = 10;
+
+  const maxScore  = sorted[0][1];
+  const totalRows = Math.ceil(sorted.length / COLS);
+  const canvasW   = COLS * CELL_W + PADDING * 2;
+  const canvasH   = totalRows * CELL_H + PADDING * 2;
+
+  stage.innerHTML = "";
+  const canvas = document.createElement("div");
+  canvas.style.cssText = `position:relative;width:${canvasW}px;height:${canvasH}px;min-width:${canvasW}px;`;
+
+  sorted.forEach(([note, score], idx) => {
+    const size = MIN_SIZE + Math.round((score / maxScore) * (MAX_SIZE - MIN_SIZE));
+    const col  = idx % COLS;
+    const row  = Math.floor(idx / COLS);
+
+    // Centre bubble within its cell
+    const cellLeft = PADDING + col * CELL_W;
+    const cellTop  = PADDING + row * CELL_H;
+    const left     = cellLeft + Math.round((CELL_W - size) / 2);
+    const top      = cellTop  + Math.round((CELL_H - size) / 2);
+
+    const bubble = document.createElement("div");
+    bubble.className = "scent-bubble";
+    Object.assign(bubble.style, {
+      width:    `${size}px`,
+      height:   `${size}px`,
+      position: "absolute",
+      left:     `${left}px`,
+      top:      `${top}px`,
+    });
+
+    const matches = S.currentRecs.filter(p =>
+      [p.top_notes, p.heart_notes, p.base_notes]
+        .join(",").toLowerCase()
+        .includes(note.toLowerCase())
+    );
+
+    const prodsHtml = matches.length > 0
+      ? matches.map(p =>
+          `<div class="bubble-prod">${p.name.split(" ").slice(0, 3).join(" ")}</div>`
+        ).join("")
+      : `<div class="bubble-prod" style="color:var(--ink-light);">—</div>`;
+
+    bubble.innerHTML = `<div class="bubble-note">${note}</div>${prodsHtml}`;
+    canvas.appendChild(bubble);
+  });
+
+  stage.appendChild(canvas);
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  MOOD EMOJI
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * avg > 7  → 😍 Happy    (border green)
+ * avg 5-7  → 😐 Neutral  (default)
+ * avg < 5  → 😢 Sad      (border crimson)
+ */
+function updateMoodEmoji() {
+  const orb   = document.getElementById("moodOrb");
+  const emoji = document.getElementById("moodEmoji");
+  const label = document.getElementById("moodLabel");
+  if (!orb || !emoji || !label) return;
+
+  if (S.moodRatings.length === 0) {
+    orb.className     = "mood-orb";
+    emoji.textContent = "😐";
+    label.textContent = "Neutral";
+    return;
+  }
+
+  const avg = S.moodRatings.reduce((a, b) => a + b, 0) / S.moodRatings.length;
+
+  if (avg > 7) {
+    orb.className     = "mood-orb mood-happy";
+    emoji.textContent = "😍";
+    label.textContent = "Happy";
+  } else if (avg < 5) {
+    orb.className     = "mood-orb mood-sad";
+    emoji.textContent = "😢";
+    label.textContent = "Sad";
+  } else {
+    orb.className     = "mood-orb";
+    emoji.textContent = "😐";
+    label.textContent = "Neutral";
+  }
+}
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -715,6 +864,37 @@ async function apiPost(path, body) {
     headers: { "Content-Type": "application/json" },
     body:    JSON.stringify(body),
   });
+}
+
+// ── Note Preference DB persistence ───────────────────────────────────────────
+
+async function saveNotesToDB() {
+  if (!S.phone || Object.keys(S.nodePreferences).length === 0) return;
+  try {
+    await apiPost("/notes/save", {
+      phone_number: S.phone,
+      preferences:  S.nodePreferences,
+    });
+    log("Note preferences saved.", "dim");
+  } catch (e) {
+    log(`Note save error: ${e.message}`, "err");
+  }
+}
+
+async function loadNotesFromDB(phone) {
+  try {
+    const res  = await fetch(`${API}/notes/load?phone_number=${encodeURIComponent(phone)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.preferences && Object.keys(data.preferences).length > 0) {
+      S.nodePreferences = data.preferences;
+      updateNoteGraph();
+      renderBubbleChart();
+      log("Note preferences restored from profile.", "gold");
+    }
+  } catch (e) {
+    log(`Note load error: ${e.message}`, "err");
+  }
 }
 
 function fmtNotes(str) {

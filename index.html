@@ -696,6 +696,123 @@
     }
 
     /* ═══════════════════════════════════════════════════
+       MOOD EMOJI — masthead corner
+    ═══════════════════════════════════════════════════ */
+    .mood-orb {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      background: var(--paper);
+      font-size: 10px; letter-spacing: 2px; color: var(--ink-light);
+      transition: border-color .4s, background .4s;
+    }
+    .mood-orb.mood-happy  { border-color: rgba(46,180,100,.4); background: rgba(46,180,100,.06); }
+    .mood-orb.mood-sad    { border-color: rgba(181,42,42,.35); background: rgba(181,42,42,.05); }
+    .mood-emoji { font-size: 20px; line-height: 1; transition: transform .4s; }
+    .mood-orb.mood-happy .mood-emoji { transform: scale(1.15); }
+    .mood-label-txt { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; }
+
+    /* ═══════════════════════════════════════════════════
+       CARD RATING — SLIDER (replaces number input)
+    ═══════════════════════════════════════════════════ */
+    .crating-slider-wrap {
+      display: flex; align-items: center; gap: 10px; flex: 1;
+    }
+    .crating-slider {
+      -webkit-appearance: none; appearance: none;
+      flex: 1; height: 2px;
+      background: linear-gradient(
+        to right,
+        var(--gold) 0%, var(--gold) var(--pct, 44%),
+        var(--border) var(--pct, 44%), var(--border) 100%
+      );
+      outline: none; cursor: pointer;
+    }
+    .crating-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px;
+      background: var(--gold); border: 2px solid var(--white);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+      cursor: pointer; transform: rotate(45deg);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .crating-slider::-webkit-slider-thumb:hover {
+      box-shadow: 0 2px 8px rgba(184,150,46,0.4); transform: rotate(45deg) scale(1.2);
+    }
+    .crating-slider.untouched { opacity: 0.4; }
+    .crating-num {
+      font-family: var(--ff-display); font-size: 22px; font-weight: 300;
+      color: var(--ink-light); min-width: 28px; text-align: right;
+      transition: color .2s;
+    }
+    .crating-num.touched { color: var(--gold); }
+    .crating-label { font-size: 11px; letter-spacing: 1px; color: var(--ink-light); }
+
+    /* ═══════════════════════════════════════════════════
+       NOTE PREFERENCE GRAPH
+    ═══════════════════════════════════════════════════ */
+    .note-graph-wrap {
+      background: var(--white); border: 1px solid var(--border);
+      padding: 14px; margin-bottom: 4px;
+      max-height: 200px;
+      overflow-y: auto;
+      scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    }
+    .note-graph-wrap::-webkit-scrollbar { width: 3px; }
+    .note-graph-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .note-graph-empty {
+      font-size: 11px; color: var(--ink-light);
+      letter-spacing: 1px; text-align: center; padding: 12px 0;
+    }
+    .ng-row {
+      display: grid; grid-template-columns: 72px 1fr 28px;
+      align-items: center; gap: 8px; margin-bottom: 7px;
+    }
+    .ng-row:last-child { margin-bottom: 0; }
+    .ng-label {
+      font-size: 10px; color: var(--ink-soft);
+      letter-spacing: 1px; text-align: right;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .ng-track { height: 3px; background: var(--paper); border: 1px solid var(--border); }
+    .ng-fill  { height: 100%; background: var(--gold); transition: width .5s var(--ease); }
+    .ng-score { font-size: 9px; color: var(--gold); text-align: right; letter-spacing: 1px; }
+
+    /* ═══════════════════════════════════════════════════
+       BUBBLE CLUSTER CHART
+    ═══════════════════════════════════════════════════ */
+    .bubble-stage {
+      background: var(--white); border: 1px solid var(--border);
+      height: 190px; overflow: auto;
+      margin-bottom: 4px;
+      scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    }
+    .bubble-stage::-webkit-scrollbar { width: 4px; height: 4px; }
+    .bubble-stage::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .bubble-empty {
+      position: relative; display: flex; align-items: center;
+      justify-content: center; height: 100%;
+      font-size: 11px; color: var(--ink-light); letter-spacing: 1px;
+    }
+    .scent-bubble {
+      position: absolute; border-radius: 50%;
+      background: var(--gold-pale); border: 1px solid var(--border-gold);
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; text-align: center;
+      transition: all .55s var(--ease);
+    }
+    .bubble-note {
+      font-size: 9px; font-weight: 600; color: var(--gold-lo);
+      letter-spacing: 1.5px; text-transform: uppercase;
+    }
+    .bubble-prod {
+      font-size: 8px; color: var(--ink-light);
+      background: rgba(255,255,255,0.85);
+      padding: 1px 4px; margin-top: 2px;
+      white-space: nowrap; max-width: 90%;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* ═══════════════════════════════════════════════════
        TOAST
     ═══════════════════════════════════════════════════ */
     #toast {
@@ -741,6 +858,10 @@
         <span class="step" id="step-checkout">Purchase</span>
       </div>
       <button id="resetBtn" onclick="triggerReset()">↺ Reset Profile</button>
+      <div class="mood-orb" id="moodOrb">
+        <span class="mood-emoji" id="moodEmoji">😐</span>
+        <span class="mood-label-txt" id="moodLabel">Neutral</span>
+      </div>
       <div class="session-pill">
         <div class="s-dot"></div>
         <span id="sessionLabel">—</span>
@@ -883,6 +1004,18 @@
           <span class="crm-key">State</span>
           <span class="crm-val gold" id="crm-state">LOGIN</span>
         </div>
+      </div>
+
+      <div class="gold-rule"><div class="gold-rule-dia"></div></div>
+
+      <div class="an-head">Note Preference Profile</div>
+      <div class="note-graph-wrap" id="noteGraph">
+        <div class="note-graph-empty">Rate fragrances to build profile…</div>
+      </div>
+
+      <div class="an-head" style="margin-top:16px;">Ingredient Intersection Cluster</div>
+      <div class="bubble-stage" id="bubbleChart">
+        <div class="bubble-empty">Rate fragrances to generate cluster…</div>
       </div>
 
       <div class="gold-rule"><div class="gold-rule-dia"></div></div>

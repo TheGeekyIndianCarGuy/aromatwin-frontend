@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AromaTwin · L'Oréal Luxe CRM</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Josefin+Sans:wght@200;300;400;600&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+  <style>
+    /* ═══════════════════════════════════════════════════════
+       DESIGN SYSTEM — Modern Luxury Light Mode
+       Palette inspired by Dior / Chanel / Hermès
+       White ground · Jet black text · Warm gold accents
+    ═══════════════════════════════════════════════════════ */
+    :root {
+      /* Grounds */
+      --white:       #ffffff;
+      --ivory:       #faf8f5;       /* right-panel tint — barely perceptible warmth */
+      --paper:       #f3f0eb;       /* subtle section separators */
+
+      /* Borders */
+      --border:      #e0dbd3;       /* elegant light border */
+      --border-gold: rgba(184,150,46,0.35);
+
+      /* Ink — all text */
+      --ink:         #0f0e0d;       /* primary — near-black, warmer than pure #000 */
+      --ink-soft:    #4a4640;       /* secondary — readable warm dark grey */
+      --ink-light:   #8c8680;       /* tertiary — labels, hints */
+
+      /* Gold */
+      --gold:        #b8962e;       /* slightly richer on white */
+      --gold-hi:     #d4aa38;
+      --gold-lo:     #8a7030;
+      --gold-pale:   rgba(184,150,46,0.08);
+      --gold-med:    rgba(184,150,46,0.18);
+
+      /* Accents */
+      --crimson:     #b52a2a;
+      --violet:      #6b3d8a;
+
+      --ff-display: 'Cormorant Garamond', Georgia, serif;
+      --ff-ui:      'Josefin Sans', sans-serif;
+      --ease:       cubic-bezier(0.4,0,0.2,1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--white);
+      color: var(--ink);
+      font-family: var(--ff-ui);
+      font-size: 15px;
+      letter-spacing: .02em;
+      overflow: hidden;
+    }
+
+    /* ── Shell ──────────────────────────────────────── */
+    .shell {
+      display: grid;
+      grid-template-rows: 68px 1fr 36px;
+      grid-template-columns: 1fr 400px;
+      height: 100vh;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       MASTHEAD
+    ═══════════════════════════════════════════════════ */
+    .masthead {
+      grid-column: 1/-1;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 32px;
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+    /* Thin gold accent line under masthead */
+    .masthead::after {
+      content: '';
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        var(--gold-lo) 20%,
+        var(--gold) 50%,
+        var(--gold-lo) 80%,
+        transparent 100%
+      );
+    }
+
+    .brand { display: flex; align-items: center; gap: 16px; }
+    .brand-diamond {
+      width: 28px; height: 28px;
+      background: var(--gold);
+      transform: rotate(45deg);
+      flex-shrink: 0;
+    }
+    .brand-text { display: flex; flex-direction: column; gap: 1px; }
+    .brand-name {
+      font-family: var(--ff-display);
+      font-size: 22px;
+      font-weight: 400; letter-spacing: 7px;
+      color: var(--ink); text-transform: uppercase;
+      line-height: 1;
+    }
+    .brand-sub {
+      font-size: 9px;
+      letter-spacing: 5px; color: var(--gold); text-transform: uppercase;
+    }
+
+    .mh-right { display: flex; align-items: center; gap: 16px; }
+
+    .progress-steps { display: flex; align-items: center; }
+    .step {
+      padding: 6px 14px;
+      font-size: 10px;
+      letter-spacing: 2.5px; text-transform: uppercase;
+      color: var(--ink-light); border-bottom: 2px solid transparent;
+      transition: all .3s var(--ease); white-space: nowrap;
+      cursor: default;
+    }
+    .step.active  { color: var(--gold); border-bottom-color: var(--gold); }
+    .step.done    { color: var(--ink-soft); border-bottom-color: var(--border); }
+    .step-arrow   { font-size: 11px; color: var(--border); padding: 0 2px; }
+
+    .session-pill {
+      display: flex; align-items: center; gap: 7px;
+      padding: 6px 14px;
+      border: 1px solid var(--border-gold);
+      background: var(--gold-pale);
+      font-size: 10px;
+      letter-spacing: 2px; color: var(--gold);
+    }
+    .s-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    #resetBtn {
+      display: none;
+      background: transparent; border: 1px solid var(--crimson);
+      color: var(--crimson); font-family: var(--ff-ui);
+      font-size: 10px;
+      letter-spacing: 2px; text-transform: uppercase;
+      padding: 7px 14px; cursor: pointer;
+      transition: all .25s var(--ease);
+    }
+    #resetBtn:hover { background: var(--crimson); color: #ffffff; }
+
+    /* ═══════════════════════════════════════════════════
+       PANES
+    ═══════════════════════════════════════════════════ */
+    .pane-left {
+      background: var(--white);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .pane-right {
+      background: var(--ivory);
+      display: flex; flex-direction: column; overflow: hidden;
+      border-left: 1px solid var(--border);
+    }
+
+    .pane-hd {
+      padding: 20px 28px 18px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .pane-tag {
+      font-size: 9px;
+      letter-spacing: 4px; color: var(--gold); text-transform: uppercase; margin-bottom: 5px;
+    }
+    .pane-title {
+      font-family: var(--ff-display);
+      font-size: 26px;
+      font-weight: 300; color: var(--ink); line-height: 1.15;
+    }
+    .pane-title em { font-style: italic; color: var(--gold); }
+
+    .pane-body {
+      flex: 1; overflow-y: auto; padding: 24px 28px;
+      scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    }
+    .pane-body::-webkit-scrollbar { width: 3px; }
+    .pane-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ═══════════════════════════════════════════════════
+       STATUS BAR
+    ═══════════════════════════════════════════════════ */
+    .statusbar {
+      grid-column: 1/-1; height: 36px;
+      background: var(--ink);
+      border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 28px;
+    }
+    .sb-item {
+      font-size: 9px;
+      letter-spacing: 2px; color: rgba(255,255,255,0.45); text-transform: uppercase;
+    }
+    .sb-item span { color: var(--gold); }
+
+    /* ── State sections ─────────────────────────────── */
+    .state { display: none; flex-direction: column; gap: 20px; }
+    .state.active { display: flex; }
+
+    /* ═══════════════════════════════════════════════════
+       STATE 1 — LOGIN
+    ═══════════════════════════════════════════════════ */
+    .login-hero {
+      text-align: center;
+      padding: 40px 20px 28px;
+      display: flex; flex-direction: column; align-items: center; gap: 0;
+    }
+
+    /* THE GOLD DIAMOND — centrepiece of the login screen */
+    .login-diamond-wrap {
+      position: relative;
+      width: 80px; height: 80px;
+      margin: 0 auto 28px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    /* Outer rotating ring */
+    .login-diamond-wrap::before {
+      content: '';
+      position: absolute; inset: -8px;
+      border: 1px solid var(--gold-lo);
+      transform: rotate(45deg);
+      animation: diamond-spin 12s linear infinite;
+      opacity: 0.5;
+    }
+    /* Inner solid gold diamond */
+    .login-diamond {
+      width: 58px; height: 58px;
+      background: linear-gradient(135deg, var(--gold-hi) 0%, var(--gold) 50%, var(--gold-lo) 100%);
+      transform: rotate(45deg);
+      box-shadow: 0 8px 32px rgba(184,150,46,0.35), 0 2px 8px rgba(184,150,46,0.2);
+    }
+    /* Gold sparkle dots at corners */
+    .login-diamond-wrap::after {
+      content: '';
+      position: absolute; inset: -16px;
+      border: 1px dashed rgba(184,150,46,0.25);
+      transform: rotate(45deg);
+      animation: diamond-spin 20s linear infinite reverse;
+    }
+    @keyframes diamond-spin { to { transform: rotate(135deg); } }
+    /* Start from 45 so the visual rotation is from 45→135 degrees */
+
+    .login-hero h2 {
+      font-family: var(--ff-display);
+      font-size: 42px;
+      font-weight: 300; letter-spacing: 2px; color: var(--ink);
+      margin-bottom: 12px; line-height: 1.1;
+    }
+    .login-hero p {
+      font-family: var(--ff-display);
+      font-size: 17px;
+      font-style: italic; color: var(--ink-soft); line-height: 1.75;
+      max-width: 380px;
+    }
+
+    /* Thin gold rule under hero */
+    .hero-rule {
+      width: 60px; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+      margin: 20px auto 0;
+    }
+
+    .input-wrap { display: flex; flex-direction: column; gap: 8px; }
+    .input-label {
+      font-size: 10px;
+      letter-spacing: 3px; text-transform: uppercase; color: var(--ink-soft);
+    }
+    .luxury-input {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-bottom: 2px solid var(--ink);
+      color: var(--ink); font-family: var(--ff-ui);
+      font-size: 18px;
+      padding: 14px 16px; outline: none; width: 100%;
+      letter-spacing: .05em;
+      transition: border-color .25s var(--ease), box-shadow .25s var(--ease);
+    }
+    .luxury-input:focus {
+      border-color: var(--gold);
+      border-bottom-color: var(--gold);
+      box-shadow: 0 4px 12px rgba(184,150,46,0.12);
+    }
+    .luxury-input::placeholder { color: var(--ink-light); }
+
+    /* ── Primary button ─────────────────────────────── */
+    .btn-primary {
+      width: 100%; padding: 16px;
+      background: var(--ink);
+      border: none;
+      color: #ffffff; font-family: var(--ff-ui);
+      font-size: 11px;
+      font-weight: 600; letter-spacing: 5px; text-transform: uppercase;
+      cursor: pointer; position: relative; overflow: hidden;
+      transition: background .3s var(--ease), box-shadow .3s;
+    }
+    .btn-primary::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: var(--gold);
+      transform: scaleX(0); transform-origin: left;
+      transition: transform .35s var(--ease); z-index: 0;
+    }
+    .btn-primary:hover::before { transform: scaleX(1); }
+    .btn-primary:hover { box-shadow: 0 6px 20px rgba(184,150,46,0.3); }
+    .btn-primary span { position: relative; z-index: 1; }
+    .btn-primary:disabled {
+      background: var(--border); color: var(--ink-light); cursor: not-allowed;
+    }
+    .btn-primary:disabled::before { display: none; }
+
+    /* ── Ghost button (outline) ─────────────────────── */
+    .btn-ghost {
+      padding: 13px 24px;
+      background: transparent;
+      border: 1px solid var(--ink);
+      color: var(--ink); font-family: var(--ff-ui);
+      font-size: 11px; letter-spacing: 4px; text-transform: uppercase;
+      cursor: pointer;
+      transition: all .25s var(--ease);
+    }
+    .btn-ghost:hover { background: var(--ink); color: #ffffff; }
+
+    /* ═══════════════════════════════════════════════════
+       STATE 2 — CALIBRATION
+    ═══════════════════════════════════════════════════ */
+    .calib-intro {
+      font-family: var(--ff-display);
+      font-size: 17px;
+      font-style: italic; color: var(--ink-soft); line-height: 1.8;
+    }
+
+    .anchor-list { display: flex; flex-direction: column; gap: 12px; }
+
+    .anchor-card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      padding: 16px 18px; display: grid;
+      grid-template-columns: 48px 1fr auto;
+      align-items: center; gap: 16px;
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .anchor-card:hover {
+      border-color: var(--gold-lo);
+      box-shadow: 0 4px 16px rgba(184,150,46,0.10);
+    }
+
+    .anchor-icon-wrap {
+      width: 48px; height: 48px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; flex-shrink: 0;
+      border: 1px solid var(--border);
+      background: var(--paper);
+    }
+    .anchor-meta { min-width: 0; }
+    .anchor-family {
+      font-size: 9px;
+      letter-spacing: 3px; text-transform: uppercase; margin-bottom: 3px;
+    }
+    .anchor-name {
+      font-family: var(--ff-display);
+      font-size: 19px;
+      font-weight: 400; color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .anchor-brand {
+      font-size: 11px;
+      color: var(--ink-light); margin-bottom: 3px;
+    }
+    .anchor-notes {
+      font-family: var(--ff-display);
+      font-size: 13px;
+      font-style: italic; color: var(--ink-soft);
+    }
+
+    .rating-block { display: flex; flex-direction: column; align-items: center; gap: 5px; flex-shrink: 0; }
+    .rating-num {
+      font-family: var(--ff-display);
+      font-size: 28px;
+      font-weight: 300; color: var(--gold); min-width: 28px; text-align: center;
+    }
+    .rating-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 84px; height: 2px;
+      background: linear-gradient(
+        to right,
+        var(--gold) 0%, var(--gold) var(--pct,44%),
+        var(--border) var(--pct,44%), var(--border) 100%
+      );
+      outline: none; cursor: pointer;
+    }
+    .rating-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px;
+      background: var(--gold); border: 2px solid var(--white);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+      cursor: pointer; transform: rotate(45deg);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .rating-slider::-webkit-slider-thumb:hover {
+      box-shadow: 0 2px 8px rgba(184,150,46,0.4); transform: rotate(45deg) scale(1.2);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       STATE 3 — REFINEMENT LOOP
+    ═══════════════════════════════════════════════════ */
+    .round-banner {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 18px;
+      background: var(--ink);
+      color: #ffffff;
+    }
+    .round-label {
+      font-size: 10px;
+      letter-spacing: 3.5px; text-transform: uppercase; color: var(--gold);
+    }
+    .round-dots { display: flex; gap: 8px; }
+    .rdot {
+      width: 8px; height: 8px;
+      background: rgba(255,255,255,0.2);
+      transform: rotate(45deg); transition: background .3s;
+    }
+    .rdot.filled { background: var(--gold); }
+
+    .rec-list { display: flex; flex-direction: column; gap: 16px; }
+
+    .rec-card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      padding: 22px; position: relative;
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .rec-card:hover {
+      border-color: var(--gold-lo);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.08);
+    }
+    .rec-card.selected-card {
+      border-color: var(--gold);
+      box-shadow: 0 8px 30px rgba(184,150,46,0.18);
+    }
+
+    .wild-badge {
+      position: absolute; top: -1px; right: 18px;
+      background: var(--violet);
+      color: #ffffff;
+      font-size: 9px;
+      letter-spacing: 2px; text-transform: uppercase; padding: 4px 12px;
+    }
+    .rank-badge {
+      position: absolute; top: -1px; right: 18px;
+      background: var(--gold); color: var(--white);
+      font-family: var(--ff-display);
+      font-size: 12px;
+      font-weight: 600; padding: 3px 12px; letter-spacing: 1px;
+    }
+
+    .rc-brand {
+      font-size: 9px;
+      letter-spacing: 3.5px; text-transform: uppercase;
+      color: var(--ink-light); margin-bottom: 5px;
+    }
+    .rc-name {
+      font-family: var(--ff-display);
+      font-size: 28px;
+      font-weight: 300; color: var(--ink); margin-bottom: 14px; line-height: 1.1;
+    }
+
+    .score-row { display: flex; gap: 8px; margin-bottom: 16px; }
+    .spill {
+      padding: 5px 12px;
+      background: var(--paper); border: 1px solid var(--border);
+      font-size: 11px;
+      letter-spacing: 1px; display: flex; gap: 6px; align-items: center;
+    }
+    .spill-l { color: var(--ink-light); text-transform: uppercase; letter-spacing: 2px; font-size: 9px; }
+    .spill-v { color: var(--gold); font-weight: 600; }
+
+    .accord-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .accord-chip {
+      padding: 3px 10px;
+      background: var(--gold-pale); border: 1px solid var(--border-gold);
+      font-size: 9px;
+      letter-spacing: 1.5px; color: var(--gold-lo); text-transform: uppercase;
+    }
+    .accord-chip.wild {
+      background: rgba(107,61,138,.07); border-color: rgba(107,61,138,.3); color: var(--violet);
+    }
+
+    .notes-grid { margin-bottom: 16px; }
+    .note-row {
+      display: grid; grid-template-columns: 60px 1fr;
+      gap: 8px; margin-bottom: 7px; align-items: baseline;
+    }
+    .note-tier {
+      font-size: 9px;
+      letter-spacing: 2px; text-transform: uppercase; color: var(--ink-light);
+    }
+    .note-tier.base { color: var(--gold-lo); font-weight: 600; }
+    .note-val {
+      font-family: var(--ff-display);
+      font-size: 15px;
+      color: var(--ink-soft); font-style: italic;
+    }
+    .note-val.base { color: var(--gold); font-style: normal; }
+
+    .explain {
+      background: var(--gold-pale);
+      border-left: 3px solid var(--gold);
+      padding: 11px 14px;
+      font-size: 13px;
+      color: var(--ink-soft); line-height: 1.65; margin-bottom: 16px;
+    }
+
+    .card-actions { display: flex; align-items: center; gap: 10px; }
+    .card-rating-wrap { display: flex; align-items: center; gap: 8px; flex: 1; }
+    .crating-input {
+      width: 54px; background: var(--paper); border: 1px solid var(--border);
+      border-bottom: 2px solid var(--ink);
+      color: var(--ink); text-align: center; font-family: var(--ff-ui);
+      font-size: 17px;
+      padding: 5px; outline: none; transition: border-color .2s;
+    }
+    .crating-input:focus { border-bottom-color: var(--gold); }
+    .crating-label {
+      font-size: 11px;
+      letter-spacing: 1px; color: var(--ink-light);
+    }
+
+    .btn-select {
+      padding: 9px 18px; background: transparent;
+      border: 1px solid var(--border);
+      color: var(--ink-soft); font-family: var(--ff-ui);
+      font-size: 10px;
+      letter-spacing: 2px; text-transform: uppercase; cursor: pointer; transition: all .2s;
+    }
+    .btn-select:hover  { border-color: var(--ink); color: var(--ink); }
+    .btn-select.active { border-color: var(--gold); color: var(--gold); background: var(--gold-pale); }
+
+    .btn-purchase {
+      padding: 10px 20px; background: var(--gold); border: none;
+      color: var(--white); font-family: var(--ff-ui);
+      font-size: 10px;
+      letter-spacing: 3px; text-transform: uppercase;
+      cursor: pointer; font-weight: 600;
+      transition: background .2s, box-shadow .2s;
+    }
+    .btn-purchase:hover { background: var(--gold-hi); box-shadow: 0 4px 14px rgba(184,150,46,0.35); }
+
+    .refinement-actions { display: flex; gap: 12px; margin-top: 4px; }
+
+    /* ═══════════════════════════════════════════════════
+       STATE 4 — CHECKOUT
+    ═══════════════════════════════════════════════════ */
+    .checkout-wrap { text-align: center; padding: 40px 20px; }
+    .checkout-diamond {
+      width: 64px; height: 64px;
+      background: linear-gradient(135deg, var(--gold-hi), var(--gold), var(--gold-lo));
+      transform: rotate(45deg);
+      margin: 0 auto 28px;
+      box-shadow: 0 8px 28px rgba(184,150,46,0.3);
+    }
+    .checkout-h {
+      font-family: var(--ff-display);
+      font-size: 34px;
+      font-weight: 300; letter-spacing: 1px; color: var(--ink); margin-bottom: 12px;
+    }
+    .checkout-sub {
+      font-family: var(--ff-display);
+      font-size: 17px;
+      font-style: italic; color: var(--ink-soft); line-height: 1.8; margin-bottom: 30px;
+    }
+    .purchase-detail {
+      background: var(--paper); border: 1px solid var(--border);
+      border-left: 3px solid var(--gold);
+      padding: 22px; text-align: left; margin-bottom: 24px;
+    }
+    .pd-brand {
+      font-size: 9px;
+      letter-spacing: 3px; color: var(--gold); text-transform: uppercase; margin-bottom: 6px;
+    }
+    .pd-name {
+      font-family: var(--ff-display);
+      font-size: 28px;
+      font-weight: 300; color: var(--ink);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       STATE 5 — REVISIT
+    ═══════════════════════════════════════════════════ */
+    .revisit-banner {
+      padding: 16px 20px;
+      background: var(--ink);
+      display: flex; align-items: center; gap: 16px;
+    }
+    .rv-diamond {
+      width: 18px; height: 18px;
+      background: var(--gold);
+      transform: rotate(45deg); flex-shrink: 0;
+    }
+    .rv-text {
+      font-family: var(--ff-display);
+      font-size: 18px;
+      font-weight: 300; color: #ffffff; font-style: italic;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       RIGHT PANE — ANALYTICS LEDGER
+    ═══════════════════════════════════════════════════ */
+    .analytics-hd { padding: 20px 22px 18px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+
+    .analytics-body {
+      flex: 1; overflow-y: auto; padding: 20px 22px;
+      scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    }
+    .analytics-body::-webkit-scrollbar { width: 3px; }
+
+    .an-head {
+      font-size: 9px;
+      letter-spacing: 4px; text-transform: uppercase; color: var(--ink-light);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 10px;
+    }
+    .an-head::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    .radar-wrap { position: relative; width: 100%; max-width: 260px; margin: 0 auto 24px; }
+
+    /* Thin gold rule ornament */
+    .gold-rule {
+      display: flex; align-items: center; gap: 10px; margin: 20px 0;
+    }
+    .gold-rule::before, .gold-rule::after {
+      content: ''; flex: 1; height: 1px; background: var(--border);
+    }
+    .gold-rule-dia {
+      width: 7px; height: 7px; background: var(--gold);
+      transform: rotate(45deg); flex-shrink: 0;
+    }
+
+    .crm-card {
+      background: var(--white); border: 1px solid var(--border);
+      padding: 16px; margin-bottom: 18px;
+    }
+    .crm-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--paper);
+      font-size: 12px;
+    }
+    .crm-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .crm-key { color: var(--ink-light); letter-spacing: 1.5px; text-transform: uppercase; font-size: 10px; }
+    .crm-val { color: var(--ink); font-family: var(--ff-display); font-size: 16px; font-weight: 400; }
+    .crm-val.gold { color: var(--gold); }
+
+    /* Terminal — kept dark for contrast / code-readability */
+    .terminal {
+      background: var(--ink);
+      border: 1px solid rgba(255,255,255,0.06);
+      padding: 13px; font-family: 'Courier New', monospace;
+      font-size: 12px;
+      height: 140px; overflow-y: auto; color: #7ecb9a; line-height: 1.7;
+      scrollbar-width: thin; scrollbar-color: #2a4a38 transparent;
+    }
+    .tl-gold { color: var(--gold); }
+    .tl-dim  { color: #3a6b50; }
+    .tl-err  { color: #e05555; }
+
+    /* ═══════════════════════════════════════════════════
+       LOADING OVERLAY
+    ═══════════════════════════════════════════════════ */
+    #loader {
+      display: none; position: fixed; inset: 0;
+      background: rgba(255,255,255,0.92);
+      z-index: 999; align-items: center; justify-content: center;
+      flex-direction: column; gap: 20px;
+    }
+    #loader.on { display: flex; }
+    /* Spinning diamond loader */
+    .spin-diamond {
+      width: 40px; height: 40px;
+      background: var(--gold);
+      animation: spin-d 1.2s var(--ease) infinite;
+    }
+    @keyframes spin-d {
+      0%   { transform: rotate(45deg) scale(1); }
+      50%  { transform: rotate(225deg) scale(0.8); }
+      100% { transform: rotate(405deg) scale(1); }
+    }
+    .load-txt {
+      font-size: 10px;
+      letter-spacing: 5px; text-transform: uppercase; color: var(--ink-soft);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       TOAST
+    ═══════════════════════════════════════════════════ */
+    #toast {
+      display: none; position: fixed; bottom: 52px; left: 50%;
+      transform: translateX(-50%);
+      background: var(--ink); color: #ffffff;
+      padding: 11px 26px;
+      font-size: 11px;
+      letter-spacing: 2px; z-index: 1000;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+    }
+
+    @keyframes fadeUp {
+      from { opacity:0; transform:translateY(12px) }
+      to   { opacity:1; transform:translateY(0) }
+    }
+    .fade-up { animation: fadeUp .45s var(--ease) both; }
+  </style>
+</head>
+
+<body>
+<div class="shell">
+
+  <!-- ═══════════════════════════════════
+       MASTHEAD
+  ═══════════════════════════════════ -->
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-diamond"></div>
+      <div class="brand-text">
+        <span class="brand-name">L'Oréal Luxe</span>
+        <span class="brand-sub">AromaTwin · Omnichannel CRM</span>
+      </div>
+    </div>
+    <div class="mh-right">
+      <div class="progress-steps">
+        <span class="step" id="step-login">Login</span>
+        <span class="step-arrow">›</span>
+        <span class="step" id="step-calib">Calibration</span>
+        <span class="step-arrow">›</span>
+        <span class="step" id="step-refine">Refinement</span>
+        <span class="step-arrow">›</span>
+        <span class="step" id="step-checkout">Purchase</span>
+      </div>
+      <button id="resetBtn" onclick="triggerReset()">↺ Reset Profile</button>
+      <div class="session-pill">
+        <div class="s-dot"></div>
+        <span id="sessionLabel">—</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══════════════════════════════════
+       LEFT PANE
+  ═══════════════════════════════════ -->
+  <div class="pane-left">
+    <div class="pane-hd">
+      <div class="pane-tag"   id="paneTag">01 · Customer Interface</div>
+      <h2  class="pane-title" id="paneTitle">Welcome to <em>Maison L'Oréal</em></h2>
+    </div>
+    <div class="pane-body">
+
+      <!-- STATE 1: LOGIN -->
+      <div class="state active" id="state-login">
+        <div class="login-hero fade-up">
+          <!-- Decorative gold diamond -->
+          <div class="login-diamond-wrap">
+            <div class="login-diamond"></div>
+          </div>
+          <h2>Your Scent Journey</h2>
+          <p>Enter your mobile number to access your personal Scent Passport — or begin building one for the first time.</p>
+          <div class="hero-rule"></div>
+        </div>
+
+        <div class="input-wrap">
+          <span class="input-label">Mobile Number</span>
+          <input class="luxury-input" type="tel" id="phoneInput"
+                 placeholder="e.g. 9876543210" maxlength="15"
+                 onkeydown="if(event.key==='Enter')submitLogin()"/>
+        </div>
+        <button class="btn-primary" id="loginBtn" onclick="submitLogin()">
+          <span>Enter the Atelier</span>
+        </button>
+        <p style="font-size:12px;color:var(--ink-light);text-align:center;letter-spacing:1px;">
+          New customers begin with a scent calibration · Returning customers are welcomed by their Passport
+        </p>
+      </div>
+
+      <!-- STATE 2: CALIBRATION -->
+      <div class="state" id="state-calibration">
+        <p class="calib-intro">
+          We present five iconic fragrances — each representing an extreme olfactive family.
+          Rate each 1–10 based on your emotional response. This builds the mathematical
+          foundation of your Scent Passport.
+        </p>
+        <div class="anchor-list" id="anchorList"></div>
+        <button class="btn-primary" id="calibBtn" onclick="submitCalibration()">
+          <span>Confirm My Scent Palette</span>
+        </button>
+      </div>
+
+      <!-- STATE 3: REFINEMENT -->
+      <div class="state" id="state-refinement">
+        <div class="round-banner">
+          <span class="round-label" id="roundLabel">Initial Recommendations</span>
+          <div class="round-dots">
+            <div class="rdot" id="rdot1"></div>
+            <div class="rdot" id="rdot2"></div>
+            <div class="rdot" id="rdot3"></div>
+          </div>
+        </div>
+        <div class="rec-list"           id="recList"></div>
+        <div class="refinement-actions" id="refineActions"></div>
+      </div>
+
+      <!-- STATE 4: CHECKOUT -->
+      <div class="state" id="state-checkout">
+        <div class="checkout-wrap fade-up">
+          <div class="checkout-diamond"></div>
+          <h2 class="checkout-h">Merci, Votre Sélection est Parfaite</h2>
+          <p class="checkout-sub">
+            Your fragrance has been registered to your Scent Passport.<br/>
+            We look forward to welcoming you back to the Atelier.
+          </p>
+          <div class="purchase-detail" id="purchaseDetail"></div>
+          <button class="btn-primary" onclick="startNewSession()">
+            <span>New Customer Session</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- STATE 5: REVISIT -->
+      <div class="state" id="state-revisit">
+        <div class="revisit-banner">
+          <div class="rv-diamond"></div>
+          <span class="rv-text" id="revisitGreeting">Welcome back — your Scent Passport has been restored.</span>
+        </div>
+        <p style="font-size:15px;color:var(--ink-soft);font-family:var(--ff-display);font-style:italic;line-height:1.75;">
+          Two curated selections drawn from your stored preferences, plus one olfactive discovery.
+          Rate any of them and refine further — or purchase when ready.
+        </p>
+        <div class="rec-list"           id="revisitList"></div>
+        <div class="refinement-actions" id="revisitActions"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════
+       RIGHT PANE — ANALYTICS
+  ═══════════════════════════════════ -->
+  <div class="pane-right">
+    <div class="analytics-hd">
+      <div class="pane-tag">02 · Analytics Ledger</div>
+      <h2 class="pane-title"><em>Scent Intelligence</em> Profile</h2>
+    </div>
+    <div class="analytics-body">
+
+      <div class="an-head">MAUT Vector — Scent Radar</div>
+      <div class="radar-wrap">
+        <canvas id="radarChart" width="260" height="260"></canvas>
+      </div>
+
+      <div class="gold-rule"><div class="gold-rule-dia"></div></div>
+
+      <div class="an-head">CRM Profile</div>
+      <div class="crm-card">
+        <div class="crm-row">
+          <span class="crm-key">Phone</span>
+          <span class="crm-val" id="crm-phone">—</span>
+        </div>
+        <div class="crm-row">
+          <span class="crm-key">Visit</span>
+          <span class="crm-val" id="crm-visit">—</span>
+        </div>
+        <div class="crm-row">
+          <span class="crm-key">Round</span>
+          <span class="crm-val" id="crm-round">—</span>
+        </div>
+        <div class="crm-row">
+          <span class="crm-key">Dominant Family</span>
+          <span class="crm-val gold" id="crm-family">—</span>
+        </div>
+        <div class="crm-row">
+          <span class="crm-key">State</span>
+          <span class="crm-val gold" id="crm-state">LOGIN</span>
+        </div>
+      </div>
+
+      <div class="gold-rule"><div class="gold-rule-dia"></div></div>
+
+      <div class="an-head">Transaction Ledger</div>
+      <div class="terminal" id="terminal">
+        <span class="tl-dim">[INIT] AromaTwin v2.1 booting…</span><br/>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Status bar -->
+  <footer class="statusbar">
+    <div style="display:flex;gap:24px;">
+      <span class="sb-item">Stage 1: <span>Cosine Similarity</span></span>
+      <span class="sb-item">Stage 2: <span>Weighted Jaccard (Base 1.5× · Heart 1.5×)</span></span>
+      <span class="sb-item">Refinement: <span>Rocchio Algorithm · Infinite Rounds</span></span>
+    </div>
+    <span class="sb-item">Catalogue: <span>24,063 Fragrances</span> · IIM Ranchi × L'Oréal Luxe</span>
+  </footer>
+
+</div>
+
+<!-- Loading overlay -->
+<div id="loader">
+  <div class="spin-diamond"></div>
+  <span class="load-txt">Processing</span>
+</div>
+
+<div id="toast"></div>
+<script src="script.js"></script>
+</body>
+</html>

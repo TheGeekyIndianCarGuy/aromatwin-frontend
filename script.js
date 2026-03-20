@@ -16,7 +16,7 @@
 "use strict";
 
 // ── Configuration ─────────────────────────────────────────────────────────────
-const API = "http://localhost:8000";
+const API = "https://aromatwin-backend.onrender.com";
 
 // ── Application State ─────────────────────────────────────────────────────────
 const S = {
